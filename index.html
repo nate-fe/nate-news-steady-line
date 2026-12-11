@@ -209,6 +209,8 @@
     return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
   }
 
+  function makeImg(d) { var im = document.createElement("img"); im.alt = d.cap; im.src = fakeImg(d.hue, "가짜 사진"); return im; }
+
   function slotHTML(id) {
     var d = SLOTS[id], cls = "slot " + d.kind + " " + (S.mode === "reserve" ? "res" : "none");
     var inner = d.kind === "img"
@@ -255,9 +257,8 @@
       var box = el.querySelector(".box");
       if (ok) {
         if (apply) apply(box);
-        else box.innerHTML = d.kind === "img"
-          ? "<img alt='" + d.cap + "' src='" + fakeImg(d.hue, "가짜 사진") + "'>"
-          : "<div class='adfill'>가짜 광고 300×250</div>";
+        else if (d.kind === "img") { box.innerHTML = ""; box.appendChild(makeImg(d)); }
+        else box.innerHTML = "<div class='adfill'>가짜 광고 300×250</div>";
         if (S.mode === "none") { box.classList.add("r"); el.classList.add("on"); }
         el.dataset.state = "ok";
       } else {
@@ -331,7 +332,7 @@
       if (run !== myRun) return;
       var d = SLOTS[id];
       holding(function () {
-        el.querySelector(".box").innerHTML = "<img alt='" + d.cap + "' src='" + fakeImg(d.hue, "가짜 사진") + "'>";
+        var bx = el.querySelector(".box"); bx.innerHTML = ""; bx.appendChild(makeImg(d));
         el.dataset.state = "ok"; el.classList.remove("folded");
       }, true);
       toast("사진을 다시 불러왔어요. 읽던 곳은 그대로예요.", [["닫기", hideToast, true]]);
