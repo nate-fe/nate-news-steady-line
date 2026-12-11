@@ -121,7 +121,7 @@
     <h2>어떻게 다른가</h2>
     <ul>
       <li><b>불러오는 동안:</b> 사진·광고 자리를 처음부터 정해진 크기로 잡아 둡니다. 늦게 와도 아무것도 밀리지 않습니다.</li>
-      <li><b>다 불러온 직후:</b> 자리를 미리 잡는 방식의 대가는 '빈 구멍'입니다. 광고가 안 붙었거나 사진이 실패한 자리가 큰 회색 상자로 남으면, 화면을 확대해 일부만 보는 독자는 기사가 끝났다고 착각합니다. 그래서 로딩이 끝나면 빈자리를 <b>먼저 한 줄로 접고</b>, 읽던 문단은 같은 높이에 붙잡아 둡니다.</li>
+      <li><b>다 불러온 직후:</b> 자리를 미리 잡는 방식의 대가는 '빈 구멍'입니다. 광고가 안 붙었거나 사진이 실패한 자리가 큰 회색 상자로 남으면, 화면을 확대해 일부만 보는 독자는 기사가 끝났다고 착각합니다. 그래서 로딩이 끝나면 읽어 내려갈 쪽의 빈자리를 <b>먼저 한 줄로 접고</b>, 읽던 문단은 같은 높이에 붙잡아 둡니다. 이미 지나온 위쪽 빈자리는 건드리지 않습니다(접으면 오히려 화면이 밀림).</li>
       <li><b>되돌리기:</b> 접은 직후 큰 글씨 안내가 뜨고, 버튼 하나로 원래 자리로 되돌립니다. 안내는 저절로 사라지지 않습니다(읽는 데 오래 걸리는 사람을 위해).</li>
       <li>흔한 '자리 잡기(aspect-ratio)'만으로는 빈 구멍이 남고, 흔한 '도착하면 끼워 넣기'는 화면을 밉니다. 이 데모는 둘 사이를 '로딩이 끝난 한 순간'에 한 번만 정리합니다.</li>
     </ul>
@@ -273,47 +273,31 @@
       ? "<span>사진을 불러오지 못해 접었어요</span><button class='btn' type='button' data-retry='" + s.id.slice(2) + "'>다시 불러오기</button>"
       : "<span>광고가 비어 있어 접었어요</span>";
   }
-  // 읽던 문단보다 위에 있으면서 아직 화면에 보이는 빈자리는 지금 접으면 보정할 스크롤 여유가 없을 수 있다.
-  // 그런 자리는 화면 위로 완전히 벗어난 뒤에 접는다.
-  var deferred = [];
+  // 읽던 문단보다 위에 있는 빈자리는 접지 않는다. 접으면 스크롤로 보정해도 문서 좌표가 바뀌어
+  // 브라우저가 화면 밀림(CLS)으로 잡고, 이미 지나온 자리라 '기사가 끝났다'는 착각도 일으키지 않는다.
+  var kept = 0;
   function fold(myRun, first) {
     var hs = holes().filter(function (s) { return !s.classList.contains("folded"); });
-    if (!hs.length) {
-      if (first) { paint(); record(myRun); toast("불러오기가 끝났어요. 화면이 밀린 곳은 없었어요.", [["닫기", hideToast, true]]); }
+    var a = anchor();
+    var now = hs.filter(function (s) { return s.getBoundingClientRect().top >= a.top; });
+    kept = hs.length - now.length;
+    if (!now.length) {
+      if (first) {
+        paint(); record(myRun);
+        toast("불러오기가 끝났어요. 화면이 밀린 곳은 없었어요." + (kept ? " 읽던 곳 위쪽 빈자리 " + kept + "곳은 그대로 두었어요." : ""), [["닫기", hideToast, true]]);
+      }
       return;
     }
     if (myRun.foldTs == null) myRun.foldTs = performance.now();
-    var a = anchor(), now = [];
-    deferred = [];
-    hs.forEach(function (s) {
-      var r = s.getBoundingClientRect();
-      if (r.top < a.top && r.bottom > 0) deferred.push(s); else now.push(s);
-    });
     var moved = holding(function () { now.forEach(foldOne); }, true);
     myRun.fold = Math.max(myRun.fold || 0, moved);
     paint();
     if (first) record(myRun);
-    var msg = "불러오기가 끝났어요. ";
-    if (now.length) msg += "빈자리 " + now.length + "곳을 한 줄로 접었어요. 읽던 문단은 그대로예요.";
-    if (deferred.length) msg += (now.length ? " " : "") + "읽던 곳 위쪽 빈자리 " + deferred.length + "곳은 화면에서 벗어나면 접을게요.";
-    toast(msg, now.length ? [["되돌리기", unfold, false], ["닫기", hideToast, true]] : [["닫기", hideToast, true]]);
+    toast("불러오기가 끝났어요. 읽을 쪽의 빈자리 " + now.length + "곳을 한 줄로 접었어요. 읽던 문단은 그대로예요." + (kept ? " 위쪽 " + kept + "곳은 그대로 두었어요." : ""),
+      [["되돌리기", unfold, false], ["닫기", hideToast, true]]);
   }
-  var ticking = false;
-  window.addEventListener("scroll", function () {
-    if (ticking || !deferred.length) return;
-    ticking = true;
-    requestAnimationFrame(function () {
-      ticking = false;
-      var out = deferred.filter(function (s) { return s.getBoundingClientRect().bottom <= 0; });
-      if (!out.length) return;
-      deferred = deferred.filter(function (s) { return out.indexOf(s) < 0; });
-      var moved = holding(function () { out.forEach(foldOne); }, true);
-      if (run) { run.fold = Math.max(run.fold || 0, moved); paint(); }
-    });
-  }, { passive: true });
 
   function unfold() {
-    deferred = [];
     var fs = document.querySelectorAll(".slot.folded");
     var moved = holding(function () { Array.prototype.forEach.call(fs, function (s) { s.classList.remove("folded"); }); }, true);
     if (run) { run.fold = Math.max(run.fold || 0, moved); paint(); }
@@ -330,7 +314,6 @@
       holding(function () {
         el.querySelector(".box").innerHTML = "<img alt='" + d.cap + "' src='" + fakeImg(d.hue, "가짜 사진") + "'>";
         el.dataset.state = "ok"; el.classList.remove("folded");
-        deferred = deferred.filter(function (x) { return x !== el; });
       }, true);
       toast("사진을 다시 불러왔어요. 읽던 문단은 그대로예요.", [["닫기", hideToast, true]]);
     }, 1200);
@@ -381,7 +364,7 @@
   }
 
   function start() {
-    hideToast(); deferred = [];
+    hideToast();
     document.body.style.setProperty("--scale", S.scale);
     build();
     window.scrollTo(0, 0);
