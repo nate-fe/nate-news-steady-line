@@ -29,7 +29,7 @@ for (const cs of CASES) {
   await c.send("Emulation.setCPUThrottlingRate", { rate: cs.cpu });
   for (let i = 0; i < N; i++) {
     for (const mode of ["none", "reserve"]) {   // 번갈아 재서 회선 흔들림이 한쪽에 몰리지 않게
-      const url = `${BASE}?mode=${mode}&scale=${cs.scale}&net=real&panel=0&v=${Date.now()}`;
+      const url = `${BASE}?mode=${mode}&scale=${cs.scale}&net=real&panel=0&read=1&v=${Date.now()}`;
       await c.send("Page.navigate", { url });
       let r = null;
       for (let t = 0; t < 120; t++) {
