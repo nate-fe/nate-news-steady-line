@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>큰 글씨로 읽는 네이트 뉴스 기사, 사진·광고 자리를 미리 잡고 빈자리는 다 뜬 뒤 접기</title>
+<style>
+  html, body { overflow-anchor: none; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #fff; color: #111;
+    font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+    --scale: 1.5;
+    -webkit-text-size-adjust: 100%;
+  }
+  .topbar { background: #ff3d33; color: #fff; padding: 10px 14px; display: flex; align-items: center; gap: 8px; }
+  .topbar b { font-size: 18px; letter-spacing: -0.5px; }
+  .topbar span { font-size: 13px; opacity: .95; }
+  .notice { background: #fff6d6; color: #3a2f00; font-size: 13px; line-height: 1.5; padding: 8px 14px; border-bottom: 1px solid #eadb9c; }
+  details.panel { border-bottom: 1px solid #ddd; background: #f6f7f9; }
+  details.panel > summary { padding: 12px 14px; font-size: 15px; font-weight: 700; cursor: pointer; min-height: 48px; display: flex; align-items: center; }
+  .controls { padding: 0 14px 12px; display: grid; gap: 10px; }
+  fieldset { border: 0; padding: 0; margin: 0; }
+  legend { font-size: 13px; color: #333; margin-bottom: 4px; font-weight: 700; }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg label { flex: 1 1 auto; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg span { display: block; text-align: center; padding: 10px 8px; min-height: 44px; border: 1px solid #b9bec7; border-radius: 8px; background: #fff; font-size: 14px; cursor: pointer; }
+  .seg input:checked + span { background: #111; color: #fff; border-color: #111; font-weight: 700; }
+  .seg input:focus-visible + span { outline: 3px solid #1a73e8; outline-offset: 2px; }
+  .btn { min-height: 48px; padding: 10px 16px; font-size: 15px; font-weight: 700; border-radius: 8px; border: 1px solid #111; background: #fff; color: #111; cursor: pointer; }
+  .btn.dark { background: #111; color: #fff; }
+  .metrics { margin: 0; padding: 10px 14px; background: #eef3ff; border-bottom: 1px solid #cdd9f5; font-size: 14px; line-height: 1.6; }
+  .metrics dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
+  .metrics dt { color: #333; }
+  .metrics dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .metrics small { display: block; color: #444; margin-top: 4px; }
+  table.runs { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  table.runs th, table.runs td { border-top: 1px solid #cdd9f5; padding: 4px 2px; text-align: left; font-variant-numeric: tabular-nums; }
+  .wrap { max-width: 680px; margin: 0 auto; padding: 0 16px 160px; }
+  .article h1 { font-size: calc(22px * var(--scale)); line-height: 1.35; margin: 18px 0 8px; letter-spacing: -0.5px; }
+  .meta { font-size: calc(13px * var(--scale)); color: #444; margin-bottom: 12px; }
+  .article p { font-size: calc(17px * var(--scale)); line-height: 1.75; margin: 0 0 1em; word-break: keep-all; overflow-wrap: anywhere; }
+  .slot { position: relative; margin: 18px 0; }
+  .slot .box { position: relative; width: 100%; overflow: hidden; border-radius: 6px; background: #e9ecf1; }
+  .slot.img .box.r { padding-top: var(--ratio); }
+  .slot.ad { max-width: 300px; margin-left: auto; margin-right: auto; }
+  .slot.ad .box.r { height: 250px; }
+  .slot .box > * { position: absolute; inset: 0; }
+  .slot .box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .slot .ph { display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; font-size: calc(14px * var(--scale)); color: #3d4450; line-height: 1.4; }
+  .slot .adlabel { position: static; font-size: 12px; color: #555; margin-bottom: 2px; }
+  .adfill { background: repeating-linear-gradient(45deg, #dfe7ff, #dfe7ff 12px, #eef2ff 12px, #eef2ff 24px); display: flex; align-items: center; justify-content: center; font-size: 16px; color: #233; font-weight: 700; }
+  .cap { font-size: calc(13px * var(--scale)); color: #444; margin-top: 6px; line-height: 1.5; }
+  /* 기존 방식: 자리를 잡지 않음 */
+  .slot.none .box { display: none; }
+  .slot.none .adlabel, .slot.none .cap { display: none; }
+  .slot.none.on .box, .slot.none.on .cap, .slot.none.on .adlabel { display: block; }
+  /* 접힌 자리: 한 줄 막대 */
+  .slot.folded .box, .slot.folded .cap { display: none; }
+  .slot.folded .adlabel { display: none; }
+  .fold { display: none; }
+  .slot.folded .fold { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; border: 1px dashed #8a93a3; border-radius: 6px; padding: 8px 10px; font-size: calc(14px * var(--scale)); color: #2b313b; line-height: 1.4; background: #fafbfc; }
+  .fold .btn { font-size: calc(13px * var(--scale)); min-height: 44px; padding: 6px 12px; }
+  .endnote { font-size: calc(14px * var(--scale)); color: #333; border-top: 1px solid #ddd; padding-top: 12px; line-height: 1.6; }
+  .about { font-size: 15px; line-height: 1.7; border-top: 2px solid #111; margin-top: 28px; padding-top: 8px; }
+  .about h2 { font-size: 18px; margin: 18px 0 6px; }
+  .about ul { padding-left: 20px; margin: 4px 0; }
+  .toast { position: fixed; left: 8px; right: 8px; bottom: 8px; max-width: 664px; margin: 0 auto; background: #111; color: #fff; border-radius: 10px; padding: 14px; box-shadow: 0 4px 18px rgba(0,0,0,.35); font-size: min(calc(16px * var(--scale)), 26px); line-height: 1.45; display: none; z-index: 10; }
+  .toast.show { display: block; }
+  .toast .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .toast .btn { background: #fff; color: #111; border-color: #fff; font-size: min(calc(15px * var(--scale)), 24px); flex: 1 1 120px; min-height: 52px; }
+  .toast .btn.ghost { background: transparent; color: #fff; border-color: #fff; }
+  .reading { outline: 0; }
+  @media (prefers-reduced-motion: no-preference) { .toast.show { animation: up .15s ease-out; } @keyframes up { from { transform: translateY(12px); opacity: 0; } } }
+</style>
+</head>
+<body>
+<div class="topbar"><b>NATE 뉴스</b><span>모바일 기사 화면 · 데모</span></div>
+<div class="notice">네이트 뉴스 모바일 기사 화면을 흉내 낸 데모입니다. 기사·사진·광고는 모두 <b>가짜</b>이고, 느린 회선은 일부러 늦게 띄워서 흉내 냅니다. 아래 측정값만 이 브라우저가 <b>실제로 잰</b> 값입니다.</div>
+
+<details class="panel" id="panel" open>
+  <summary>데모 조절 (방식 · 글씨 크기 · 회선)</summary>
+  <div class="controls">
+    <fieldset><legend>방식</legend><div class="seg">
+      <label><input type="radio" name="mode" value="reserve" checked><span>자리 미리 잡기 (이 제안)</span></label>
+      <label><input type="radio" name="mode" value="none"><span>기존 방식 (비교용)</span></label>
+    </div></fieldset>
+    <fieldset><legend>기기 글씨 크기 (휴대폰 설정에서 키운 상태를 흉내)</legend><div class="seg">
+      <label><input type="radio" name="scale" value="1"><span>보통</span></label>
+      <label><input type="radio" name="scale" value="1.5" checked><span>크게 150%</span></label>
+      <label><input type="radio" name="scale" value="2"><span>아주 크게 200%</span></label>
+    </div></fieldset>
+    <fieldset><legend>회선 (모의 지연)</legend><div class="seg">
+      <label><input type="radio" name="net" value="slow" checked><span>느림 · 광고 1곳 비고 사진 1장 실패</span></label>
+      <label><input type="radio" name="net" value="veryslow"><span>아주 느림 · 사진 2장 실패</span></label>
+    </div></fieldset>
+    <button class="btn dark" id="reload" type="button">이 조건으로 기사 처음부터 다시 불러오기</button>
+  </div>
+</details>
+
+<section class="metrics" aria-live="polite">
+  <dl>
+    <dt>상태</dt><dd id="m-state">준비</dd>
+    <dt>화면 밀림 점수(CLS)</dt><dd id="m-cls">-</dd>
+    <dt>읽던 문단이 밀린 거리</dt><dd id="m-px">-</dd>
+    <dt>빈자리 접을 때 이동</dt><dd id="m-fold">-</dd>
+  </dl>
+  <small>CLS는 크롬·엣지에서만 잽니다(사파리·파이어폭스는 '지원 안 됨'). '읽던 문단'은 화면 위쪽 1/4 높이에 걸친 문단이며, 그 문단의 화면상 위치가 몇 px 움직였는지 합산합니다.</small>
+  <table class="runs" id="runs" hidden><thead><tr><th>#</th><th>방식</th><th>글씨</th><th>회선</th><th>CLS</th><th>밀림</th><th>접기</th></tr></thead><tbody></tbody></table>
+</section>
+
+<main class="wrap">
+  <article class="article" id="article"></article>
+
+  <section class="about">
+    <h2>무엇을 해결하나</h2>
+    <p>휴대폰 글씨를 크게 키워 두고 네이트 뉴스 기사를 읽는 저시력 독자는, 느린 회선에서 늦게 도착한 사진·광고가 읽던 문단을 화면 밖으로 밀어내면 그 문단을 다시 찾느라 한참 헤맵니다. 글씨가 클수록 한 화면에 보이는 줄이 적어서, 250px 광고 하나에 읽던 줄이 통째로 사라집니다.</p>
+    <h2>어떻게 다른가</h2>
+    <ul>
+      <li><b>불러오는 동안:</b> 사진·광고 자리를 처음부터 정해진 크기로 잡아 둡니다. 늦게 와도 아무것도 밀리지 않습니다.</li>
+      <li><b>다 불러온 직후:</b> 자리를 미리 잡는 방식의 대가는 '빈 구멍'입니다. 광고가 안 붙었거나 사진이 실패한 자리가 큰 회색 상자로 남으면, 화면을 확대해 일부만 보는 독자는 기사가 끝났다고 착각합니다. 그래서 로딩이 끝나면 빈자리를 <b>먼저 한 줄로 접고</b>, 읽던 문단은 같은 높이에 붙잡아 둡니다.</li>
+      <li><b>되돌리기:</b> 접은 직후 큰 글씨 안내가 뜨고, 버튼 하나로 원래 자리로 되돌립니다. 안내는 저절로 사라지지 않습니다(읽는 데 오래 걸리는 사람을 위해).</li>
+      <li>흔한 '자리 잡기(aspect-ratio)'만으로는 빈 구멍이 남고, 흔한 '도착하면 끼워 넣기'는 화면을 밉니다. 이 데모는 둘 사이를 '로딩이 끝난 한 순간'에 한 번만 정리합니다.</li>
+    </ul>
+    <h2>이번에 다루지 않는 것</h2>
+    <ul>
+      <li>본문을 더 빨리 받아 오는 일(서버·CDN 최적화), 광고 계약·노출 단가, 댓글 영역, PC 웹.</li>
+      <li>네이트 앱·웹에 글씨 크기 설정이 있다고 전제하지 않습니다. 여기서는 휴대폰(OS)의 글씨 크기 설정을 흉내 냅니다.</li>
+      <li>사진 '다시 불러오기'는 데모에서 항상 성공합니다.</li>
+    </ul>
+    <h2>어떻게 재고, 언제 실패로 보나</h2>
+    <ul>
+      <li>재는 것: 기사 화면 CLS(p75)를 '글씨 크기 설정이 큰 기기'와 그 밖으로 나눠 비교, 로딩 끝 뒤 접기 때 읽던 문단 이동 px, '되돌리기' 누른 비율, 기사 첫 화면 이탈률.</li>
+      <li>실패 판정: 큰 글씨 기기의 CLS p75 가 0.1 이하로 내려가지 않거나, 접은 사람 중 '되돌리기'를 누른 비율이 30%를 넘으면(접기가 오히려 방해) 실패로 보고 접기를 끕니다.</li>
+      <li>네이트 이용자 중 큰 글씨를 쓰는 비율은 이 데모가 알 수 없습니다. 실제 규모는 기기 글씨 크기(렌더된 본문 폰트 크기) 분포를 먼저 재서 정해야 합니다.</li>
+    </ul>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <div id="toast-msg"></div>
+  <div class="row" id="toast-row"></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+  var S = { mode: "reserve", scale: 1.5, net: "slow" };
+  var PLANS = {
+    slow:     { img1: { t: 1800, ok: true },  ad1: { t: 2600, ok: false }, ad2: { t: 3200, ok: true }, img2: { t: 4200, ok: false } },
+    veryslow: { img1: { t: 3600, ok: false }, ad1: { t: 5000, ok: false }, ad2: { t: 4400, ok: true }, img2: { t: 6000, ok: false } }
+  };
+  var SLOTS = {
+    img1: { kind: "img", ratio: "56.25%", cap: "가짜 사진 · 출근길 시민들이 버스 정류장에서 몸을 웅크리고 있다.", hue: 205 },
+    ad1:  { kind: "ad" },
+    img2: { kind: "img", ratio: "75%", cap: "가짜 사진 · 한파 대비 수도 계량기 보온 요령.", hue: 30 },
+    ad2:  { kind: "ad" }
+  };
+  var P = [
+    "12일 아침 서울 기온이 영하 10도까지 내려가며 올겨울 첫 한파 특보가 내려졌다. 바람이 강해 체감온도는 영하 15도 안팎까지 떨어질 것으로 보인다.",
+    "기상 당국은 이번 추위가 주말까지 이어지겠다고 내다봤다. 특히 출근 시간대에는 빙판길이 생길 수 있어 보행자와 운전자 모두 주의가 필요하다.",
+    "[SLOT:ad1]",
+    "지자체들은 한파 쉼터를 늘리고, 홀로 사는 어르신 가구를 직접 찾아가 난방 상태를 살피기로 했다. 쉼터 위치는 각 구청 누리집에서 확인할 수 있다.",
+    "수도 계량기와 배관이 얼지 않도록 헌 옷이나 보온재로 감싸 두는 것이 좋다. 외출할 때는 수도꼭지를 조금 열어 물이 흐르게 두면 동파를 줄일 수 있다.",
+    "[SLOT:img2]",
+    "전문가들은 갑작스러운 추위에 혈압이 오르기 쉬운 만큼, 이른 새벽 운동은 피하고 실내에서 몸을 충분히 풀어 줄 것을 권했다.",
+    "농가에서는 비닐하우스 보온 덮개를 점검하고, 축사 환기와 난방을 함께 챙겨야 한다. 동해안 지역에는 강풍 예비특보도 내려졌다.",
+    "[SLOT:ad2]",
+    "이번 주 후반부터는 기온이 조금씩 오르겠지만, 아침과 낮의 기온 차가 커서 옷차림에 신경 써야 한다는 당부가 이어졌다.",
+    "기상 당국은 다음 주 초 다시 찬 공기가 내려올 가능성이 있다며, 최신 예보를 수시로 확인해 달라고 밝혔다."
+  ];
+
+  var run = null, clsSupported = false, runs = [];
+  try {
+    clsSupported = PerformanceObserver.supportedEntryTypes && PerformanceObserver.supportedEntryTypes.indexOf("layout-shift") >= 0;
+  } catch (e) { clsSupported = false; }
+  if (clsSupported) {
+    new PerformanceObserver(function (list) {
+      list.getEntries().forEach(function (en) {
+        if (!run || en.hadRecentInput || en.startTime < run.t0) return;
+        run.cls += en.value; paint();
+      });
+    }).observe({ type: "layout-shift", buffered: true });
+  }
+
+  function fakeImg(hue, label) {
+    var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='hsl(" + hue + ",55%,72%)'/><stop offset='1' stop-color='hsl(" + hue + ",40%,40%)'/></linearGradient></defs><rect width='400' height='300' fill='url(#g)'/><circle cx='320' cy='70' r='34' fill='rgba(255,255,255,.55)'/><path d='M0 230 L90 150 L170 215 L260 120 L400 240 L400 300 L0 300Z' fill='rgba(0,0,0,.28)'/><text x='20' y='40' font-size='22' fill='#fff' font-family='sans-serif'>" + label + "</text></svg>";
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
+  function slotHTML(id) {
+    var d = SLOTS[id], cls = "slot " + d.kind + " " + (S.mode === "reserve" ? "res" : "none");
+    var inner = d.kind === "img"
+      ? "<div class='box" + (S.mode === "reserve" ? " r" : "") + "' style='--ratio:" + d.ratio + "'><div class='ph'>사진 자리 · 불러오는 중</div></div><div class='cap'>" + d.cap + "</div>"
+      : "<div class='adlabel'>광고</div><div class='box" + (S.mode === "reserve" ? " r" : "") + "'><div class='ph'>광고 자리 · 불러오는 중</div></div>";
+    return "<div class='" + cls + "' id='s-" + id + "' data-state='loading'>" + inner + "<div class='fold'></div></div>";
+  }
+
+  function build() {
+    var html = "<h1>올겨울 첫 한파 특보…서울 아침 영하 10도, 주말까지 이어져</h1>" +
+      "<div class='meta'>가짜 기사 · 데모용 · 2026.12.12</div>" + slotHTML("img1");
+    P.forEach(function (t) {
+      var m = /^\[SLOT:(\w+)\]$/.exec(t);
+      html += m ? slotHTML(m[1]) : "<p>" + t + "</p>";
+    });
+    html += "<div class='endnote'>기사 끝. 아래는 이 데모에 대한 설명입니다.</div>";
+    $("#article").innerHTML = html;
+  }
+
+  // 화면 위쪽 1/4 높이에 걸친 문단(없으면 화면에 보이는 첫 문단)
+  function anchor() {
+    var line = window.innerHeight * 0.25, ps = document.querySelectorAll(".article p"), best = null;
+    for (var i = 0; i < ps.length; i++) {
+      var r = ps[i].getBoundingClientRect();
+      if (r.bottom > line) { best = ps[i]; break; }
+    }
+    if (!best) best = ps[ps.length - 1];
+    return { el: best, top: best.getBoundingClientRect().top };
+  }
+  // 위치를 붙잡은 채 변경을 적용하고, 남은 이동(px)을 돌려준다
+  function holding(fn, compensate) {
+    var a = anchor(); fn();
+    var d = a.el.getBoundingClientRect().top - a.top;
+    if (compensate && d !== 0) { window.scrollBy(0, d); d = a.el.getBoundingClientRect().top - a.top; }
+    return Math.abs(Math.round(d));
+  }
+
+  function settle(myRun, id, ok) {
+    if (run !== myRun) return;
+    var el = document.getElementById("s-" + id), d = SLOTS[id];
+    var moved = holding(function () {
+      var box = el.querySelector(".box");
+      if (ok) {
+        box.innerHTML = d.kind === "img"
+          ? "<img alt='" + d.cap + "' src='" + fakeImg(d.hue, "가짜 사진") + "'>"
+          : "<div class='adfill'>가짜 광고 300×250</div>";
+        if (S.mode === "none") { box.classList.add("r"); el.classList.add("on"); }
+        el.dataset.state = "ok";
+      } else {
+        el.dataset.state = d.kind === "img" ? "failed" : "empty";
+        box.innerHTML = "<div class='ph'>" + (d.kind === "img" ? "사진을 불러오지 못했어요" : "광고 없음") + "</div>";
+      }
+    }, false);
+    myRun.px += moved; myRun.pending--;
+    paint();
+    if (myRun.pending === 0) finished(myRun);
+  }
+
+  function finished(myRun) {
+    myRun.done = true;
+    myRun.doneAt = (performance.now() - myRun.t0) / 1000;
+    if (S.mode === "reserve") { fold(myRun, true); } else { paint(); record(myRun); }
+  }
+
+  function holes() {
+    return Array.prototype.filter.call(document.querySelectorAll(".slot"), function (s) {
+      return s.dataset.state === "failed" || s.dataset.state === "empty";
+    });
+  }
+
+  function fold(myRun, first) {
+    var hs = holes();
+    if (!hs.length) {
+      if (first) { paint(); record(myRun); toast("불러오기가 끝났어요. 화면이 밀린 곳은 없었어요.", [["닫기", hideToast, true]]); }
+      return;
+    }
+    var moved = holding(function () {
+      hs.forEach(function (s) {
+        s.classList.add("folded");
+        var f = s.querySelector(".fold");
+        f.innerHTML = s.dataset.state === "failed"
+          ? "<span>사진을 불러오지 못해 접었어요</span><button class='btn' type='button' data-retry='" + s.id.slice(2) + "'>다시 불러오기</button>"
+          : "<span>광고가 비어 있어 접었어요</span>";
+      });
+    }, true);
+    myRun.fold = Math.max(myRun.fold || 0, moved);
+    paint();
+    if (first) record(myRun);
+    toast("불러오기가 끝났어요. 빈자리 " + hs.length + "곳을 한 줄로 접었어요. 읽던 문단은 그대로예요.",
+      [["되돌리기", unfold, false], ["닫기", hideToast, true]]);
+  }
+
+  function unfold() {
+    var fs = document.querySelectorAll(".slot.folded");
+    var moved = holding(function () { Array.prototype.forEach.call(fs, function (s) { s.classList.remove("folded"); }); }, true);
+    if (run) { run.fold = Math.max(run.fold || 0, moved); paint(); }
+    toast("접었던 자리 " + fs.length + "곳을 되돌렸어요. 읽던 문단은 그대로예요.", [["다시 접기", function () { fold(run, false); }, false], ["닫기", hideToast, true]]);
+  }
+
+  function retry(id) {
+    var el = document.getElementById("s-" + id);
+    var btn = el.querySelector("[data-retry]");
+    btn.disabled = true; btn.textContent = "불러오는 중…";
+    var myRun = run;
+    setTimeout(function () {
+      if (run !== myRun) return;
+      var d = SLOTS[id];
+      holding(function () {
+        el.querySelector(".box").innerHTML = "<img alt='" + d.cap + "' src='" + fakeImg(d.hue, "가짜 사진") + "'>";
+        el.dataset.state = "ok"; el.classList.remove("folded");
+      }, true);
+      toast("사진을 다시 불러왔어요. 읽던 문단은 그대로예요.", [["닫기", hideToast, true]]);
+    }, 1200);
+  }
+
+  var toastEl = $("#toast");
+  function toast(msg, actions) {
+    $("#toast-msg").textContent = msg;
+    var row = $("#toast-row"); row.innerHTML = "";
+    actions.forEach(function (a) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "btn" + (a[2] ? " ghost" : ""); b.textContent = a[0];
+      b.addEventListener("click", a[1]); row.appendChild(b);
+    });
+    toastEl.classList.add("show");
+  }
+  function hideToast() { toastEl.classList.remove("show"); }
+
+  function fmtCls(v) { return clsSupported ? v.toFixed(3) : "지원 안 됨"; }
+  function paint() {
+    if (!run) return;
+    $("#m-state").textContent = run.done
+      ? "다 불러옴 (" + run.doneAt.toFixed(1) + "초)"
+      : "불러오는 중 · 늦게 오는 사진·광고 " + run.pending + "개 남음";
+    $("#m-cls").textContent = fmtCls(run.cls);
+    $("#m-px").textContent = run.px + "px";
+    $("#m-fold").textContent = S.mode === "reserve" ? (run.fold == null ? "-" : run.fold + "px") : "해당 없음";
+  }
+  function record(r) {
+    if (r.recorded) return; r.recorded = true;
+    setTimeout(function () {   // 마지막 layout-shift 항목이 들어올 시간을 준다
+      runs.unshift(r);
+      var tb = $("#runs tbody"); tb.innerHTML = "";
+      runs.slice(0, 6).forEach(function (x, i) {
+        var tr = document.createElement("tr");
+        [runs.length - i, x.mode === "reserve" ? "자리 잡기" : "기존", Math.round(x.scale * 100) + "%", x.net === "slow" ? "느림" : "아주 느림",
+          fmtCls(x.cls), x.px + "px", x.mode === "reserve" ? (x.fold || 0) + "px" : "-"].forEach(function (v) {
+          var td = document.createElement("td"); td.textContent = v; tr.appendChild(td);
+        });
+        tb.appendChild(tr);
+      });
+      $("#runs").hidden = false;
+    }, 300);
+  }
+
+  function start() {
+    hideToast();
+    document.body.style.setProperty("--scale", S.scale);
+    build();
+    window.scrollTo(0, 0);
+    var plan = PLANS[S.net], myRun = { t0: performance.now(), cls: 0, px: 0, fold: null, pending: 4, done: false, mode: S.mode, scale: S.scale, net: S.net };
+    run = myRun;
+    Object.keys(plan).forEach(function (id) {
+      setTimeout(function () { settle(myRun, id, plan[id].ok); }, plan[id].t);
+    });
+    paint();
+  }
+
+  document.addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.name === "scale") {
+      S.scale = parseFloat(t.value);
+      holding(function () { document.body.style.setProperty("--scale", S.scale); }, true);
+    } else if (t.name === "mode" || t.name === "net") {
+      S[t.name] = t.value; start();
+    }
+  });
+  $("#reload").addEventListener("click", start);
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-retry]");
+    if (b && !b.disabled) retry(b.getAttribute("data-retry"));
+  });
+
+  start();
+})();
+</script>
+</body>
+</html>
