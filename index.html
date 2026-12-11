@@ -67,8 +67,9 @@
   .about { font-size: 15px; line-height: 1.7; border-top: 2px solid #111; margin-top: 28px; padding-top: 8px; }
   .about h2 { font-size: 18px; margin: 18px 0 6px; }
   .about ul { padding-left: 20px; margin: 4px 0; }
-  .toast { position: fixed; left: 8px; right: 8px; bottom: 8px; max-width: 664px; margin: 0 auto; background: #111; color: #fff; border-radius: 10px; padding: 14px; box-shadow: 0 4px 18px rgba(0,0,0,.35); font-size: min(calc(16px * var(--scale)), 26px); line-height: 1.45; display: none; z-index: 10; }
+  .toast { position: fixed; left: 8px; right: 8px; bottom: 8px; max-width: 664px; margin: 0 auto; background: #111; color: #fff; border-radius: 10px; padding: 14px; box-shadow: 0 4px 18px rgba(0,0,0,.35); font-size: min(calc(16px * var(--scale)), 24px); line-height: 1.45; display: none; z-index: 10; }
   .toast.show { display: block; }
+  @media (max-width: 480px) { .toast { font-size: min(calc(15px * var(--scale)), 20px); padding: 10px 12px; } .toast .row { margin-top: 8px; } .toast .btn { min-height: 48px; font-size: 18px; } }
   .toast .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
   .toast .btn { background: #fff; color: #111; border-color: #fff; font-size: min(calc(15px * var(--scale)), 24px); flex: 1 1 120px; min-height: 52px; }
   .toast .btn.ghost { background: transparent; color: #fff; border-color: #fff; }
@@ -284,7 +285,7 @@
     if (!now.length) {
       if (first) {
         paint(); record(myRun);
-        toast("불러오기가 끝났어요. 화면이 밀린 곳은 없었어요." + (kept ? " 읽던 곳 위쪽 빈자리 " + kept + "곳은 그대로 두었어요." : ""), [["닫기", hideToast, true]]);
+        toast("다 불러왔어요. 화면이 밀린 곳은 없었어요.", [["닫기", hideToast, true]]);
       }
       return;
     }
@@ -293,7 +294,7 @@
     myRun.fold = Math.max(myRun.fold || 0, moved);
     paint();
     if (first) record(myRun);
-    toast("불러오기가 끝났어요. 읽을 쪽의 빈자리 " + now.length + "곳을 한 줄로 접었어요. 읽던 문단은 그대로예요." + (kept ? " 위쪽 " + kept + "곳은 그대로 두었어요." : ""),
+    toast("다 불러왔어요. 빈자리 " + now.length + "곳을 접었어요. 읽던 곳은 그대로예요.",
       [["되돌리기", unfold, false], ["닫기", hideToast, true]]);
   }
 
@@ -301,7 +302,7 @@
     var fs = document.querySelectorAll(".slot.folded");
     var moved = holding(function () { Array.prototype.forEach.call(fs, function (s) { s.classList.remove("folded"); }); }, true);
     if (run) { run.fold = Math.max(run.fold || 0, moved); paint(); }
-    toast("접었던 자리 " + fs.length + "곳을 되돌렸어요. 읽던 문단은 그대로예요.", [["다시 접기", function () { fold(run, false); }, false], ["닫기", hideToast, true]]);
+    toast("빈자리 " + fs.length + "곳을 되돌렸어요. 읽던 곳은 그대로예요.", [["다시 접기", function () { fold(run, false); }, false], ["닫기", hideToast, true]]);
   }
 
   function retry(id, btn) {
@@ -315,7 +316,7 @@
         el.querySelector(".box").innerHTML = "<img alt='" + d.cap + "' src='" + fakeImg(d.hue, "가짜 사진") + "'>";
         el.dataset.state = "ok"; el.classList.remove("folded");
       }, true);
-      toast("사진을 다시 불러왔어요. 읽던 문단은 그대로예요.", [["닫기", hideToast, true]]);
+      toast("사진을 다시 불러왔어요. 읽던 곳은 그대로예요.", [["닫기", hideToast, true]]);
     }, 1200);
   }
 
