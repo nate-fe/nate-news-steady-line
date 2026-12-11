@@ -243,7 +243,9 @@
         el.dataset.state = "ok";
       } else {
         el.dataset.state = d.kind === "img" ? "failed" : "empty";
-        box.innerHTML = "<div class='ph'>" + (d.kind === "img" ? "사진을 불러오지 못했어요" : "광고 없음") + "</div>";
+        box.innerHTML = d.kind === "img"
+          ? "<div class='ph'><div>사진을 불러오지 못했어요<br><button class='btn' type='button' data-retry='" + id + "' style='margin-top:8px'>다시 불러오기</button></div></div>"
+          : "<div class='ph'>광고 없음</div>";
       }
     }, false);
     myRun.px += moved; myRun.pending--;
@@ -265,39 +267,61 @@
     });
   }
 
+  function foldOne(s) {
+    s.classList.add("folded");
+    s.querySelector(".fold").innerHTML = s.dataset.state === "failed"
+      ? "<span>사진을 불러오지 못해 접었어요</span><button class='btn' type='button' data-retry='" + s.id.slice(2) + "'>다시 불러오기</button>"
+      : "<span>광고가 비어 있어 접었어요</span>";
+  }
+  // 읽던 문단보다 위에 있으면서 아직 화면에 보이는 빈자리는 지금 접으면 보정할 스크롤 여유가 없을 수 있다.
+  // 그런 자리는 화면 위로 완전히 벗어난 뒤에 접는다.
+  var deferred = [];
   function fold(myRun, first) {
-    var hs = holes();
+    var hs = holes().filter(function (s) { return !s.classList.contains("folded"); });
     if (!hs.length) {
       if (first) { paint(); record(myRun); toast("불러오기가 끝났어요. 화면이 밀린 곳은 없었어요.", [["닫기", hideToast, true]]); }
       return;
     }
     if (myRun.foldTs == null) myRun.foldTs = performance.now();
-    var moved = holding(function () {
-      hs.forEach(function (s) {
-        s.classList.add("folded");
-        var f = s.querySelector(".fold");
-        f.innerHTML = s.dataset.state === "failed"
-          ? "<span>사진을 불러오지 못해 접었어요</span><button class='btn' type='button' data-retry='" + s.id.slice(2) + "'>다시 불러오기</button>"
-          : "<span>광고가 비어 있어 접었어요</span>";
-      });
-    }, true);
+    var a = anchor(), now = [];
+    deferred = [];
+    hs.forEach(function (s) {
+      var r = s.getBoundingClientRect();
+      if (r.top < a.top && r.bottom > 0) deferred.push(s); else now.push(s);
+    });
+    var moved = holding(function () { now.forEach(foldOne); }, true);
     myRun.fold = Math.max(myRun.fold || 0, moved);
     paint();
     if (first) record(myRun);
-    toast("불러오기가 끝났어요. 빈자리 " + hs.length + "곳을 한 줄로 접었어요. 읽던 문단은 그대로예요.",
-      [["되돌리기", unfold, false], ["닫기", hideToast, true]]);
+    var msg = "불러오기가 끝났어요. ";
+    if (now.length) msg += "빈자리 " + now.length + "곳을 한 줄로 접었어요. 읽던 문단은 그대로예요.";
+    if (deferred.length) msg += (now.length ? " " : "") + "읽던 곳 위쪽 빈자리 " + deferred.length + "곳은 화면에서 벗어나면 접을게요.";
+    toast(msg, now.length ? [["되돌리기", unfold, false], ["닫기", hideToast, true]] : [["닫기", hideToast, true]]);
   }
+  var ticking = false;
+  window.addEventListener("scroll", function () {
+    if (ticking || !deferred.length) return;
+    ticking = true;
+    requestAnimationFrame(function () {
+      ticking = false;
+      var out = deferred.filter(function (s) { return s.getBoundingClientRect().bottom <= 0; });
+      if (!out.length) return;
+      deferred = deferred.filter(function (s) { return out.indexOf(s) < 0; });
+      var moved = holding(function () { out.forEach(foldOne); }, true);
+      if (run) { run.fold = Math.max(run.fold || 0, moved); paint(); }
+    });
+  }, { passive: true });
 
   function unfold() {
+    deferred = [];
     var fs = document.querySelectorAll(".slot.folded");
     var moved = holding(function () { Array.prototype.forEach.call(fs, function (s) { s.classList.remove("folded"); }); }, true);
     if (run) { run.fold = Math.max(run.fold || 0, moved); paint(); }
     toast("접었던 자리 " + fs.length + "곳을 되돌렸어요. 읽던 문단은 그대로예요.", [["다시 접기", function () { fold(run, false); }, false], ["닫기", hideToast, true]]);
   }
 
-  function retry(id) {
+  function retry(id, btn) {
     var el = document.getElementById("s-" + id);
-    var btn = el.querySelector("[data-retry]");
     btn.disabled = true; btn.textContent = "불러오는 중…";
     var myRun = run;
     setTimeout(function () {
@@ -306,6 +330,7 @@
       holding(function () {
         el.querySelector(".box").innerHTML = "<img alt='" + d.cap + "' src='" + fakeImg(d.hue, "가짜 사진") + "'>";
         el.dataset.state = "ok"; el.classList.remove("folded");
+        deferred = deferred.filter(function (x) { return x !== el; });
       }, true);
       toast("사진을 다시 불러왔어요. 읽던 문단은 그대로예요.", [["닫기", hideToast, true]]);
     }, 1200);
@@ -356,7 +381,7 @@
   }
 
   function start() {
-    hideToast();
+    hideToast(); deferred = [];
     document.body.style.setProperty("--scale", S.scale);
     build();
     window.scrollTo(0, 0);
@@ -380,7 +405,7 @@
   $("#reload").addEventListener("click", start);
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-retry]");
-    if (b && !b.disabled) retry(b.getAttribute("data-retry"));
+    if (b && !b.disabled) retry(b.getAttribute("data-retry"), b);
   });
 
   start();
