@@ -35,6 +35,7 @@
   .metrics dt { color: #333; }
   .metrics dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
   .metrics small { display: block; color: #444; margin-top: 4px; }
+  .runsbox { height: 200px; overflow: auto; }
   table.runs { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
   table.runs th, table.runs td { border-top: 1px solid #cdd9f5; padding: 4px 2px; text-align: left; font-variant-numeric: tabular-nums; }
   .wrap { max-width: 680px; margin: 0 auto; padding: 0 16px 160px; }
@@ -102,12 +103,13 @@
 <section class="metrics" aria-live="polite">
   <dl>
     <dt>상태</dt><dd id="m-state">준비</dd>
-    <dt>화면 밀림 점수(CLS)</dt><dd id="m-cls">-</dd>
+    <dt>불러오는 동안 CLS</dt><dd id="m-cls">-</dd>
     <dt>읽던 문단이 밀린 거리</dt><dd id="m-px">-</dd>
-    <dt>빈자리 접을 때 이동</dt><dd id="m-fold">-</dd>
+    <dt>빈자리 접을 때 읽던 문단 이동</dt><dd id="m-fold">-</dd>
+    <dt>빈자리 접을 때 CLS</dt><dd id="m-clsf">-</dd>
   </dl>
-  <small>CLS는 크롬·엣지에서만 잽니다(사파리·파이어폭스는 '지원 안 됨'). '읽던 문단'은 화면 위쪽 1/4 높이에 걸친 문단이며, 그 문단의 화면상 위치가 몇 px 움직였는지 합산합니다.</small>
-  <table class="runs" id="runs" hidden><thead><tr><th>#</th><th>방식</th><th>글씨</th><th>회선</th><th>CLS</th><th>밀림</th><th>접기</th></tr></thead><tbody></tbody></table>
+  <small>CLS는 크롬·엣지에서만 잽니다(사파리·파이어폭스는 '지원 안 됨'). 빈자리는 다 불러온 뒤 0.4초 쉬고 접으므로 두 CLS를 나눠 잽니다. 접을 때는 읽던 문단 아래쪽이 빈자리만큼 올라오므로 CLS가 0이 아닐 수 있습니다. '읽던 문단'은 화면 위쪽 1/4 높이에 걸친 문단이며, 그 문단의 화면상 위치가 몇 px 움직였는지 합산합니다.</small>
+  <div class="runsbox"><table class="runs" id="runs"><thead><tr><th>#</th><th>방식</th><th>글씨</th><th>회선</th><th>CLS 로딩</th><th>밀림</th><th>접기 이동</th><th>CLS 접기</th></tr></thead><tbody><tr><td colspan="8">다 불러오면 여기에 한 줄씩 쌓입니다 (최근 6번).</td></tr></tbody></table></div>
 </section>
 
 <main class="wrap">
@@ -180,7 +182,8 @@
     new PerformanceObserver(function (list) {
       list.getEntries().forEach(function (en) {
         if (!run || en.hadRecentInput || en.startTime < run.t0) return;
-        run.cls += en.value; paint();
+        if (run.foldTs != null && en.startTime >= run.foldTs) run.clsFold += en.value; else run.cls += en.value;
+        paint();
       });
     }).observe({ type: "layout-shift", buffered: true });
   }
@@ -251,7 +254,9 @@
   function finished(myRun) {
     myRun.done = true;
     myRun.doneAt = (performance.now() - myRun.t0) / 1000;
-    if (S.mode === "reserve") { fold(myRun, true); } else { paint(); record(myRun); }
+    paint();
+    // 마지막 변경의 layout-shift 가 '로딩 중'으로 잡히도록 한 박자 쉬고 접는다
+    setTimeout(function () { if (run !== myRun) return; if (S.mode === "reserve") fold(myRun, true); else record(myRun); }, 400);
   }
 
   function holes() {
@@ -266,6 +271,7 @@
       if (first) { paint(); record(myRun); toast("불러오기가 끝났어요. 화면이 밀린 곳은 없었어요.", [["닫기", hideToast, true]]); }
       return;
     }
+    if (myRun.foldTs == null) myRun.foldTs = performance.now();
     var moved = holding(function () {
       hs.forEach(function (s) {
         s.classList.add("folded");
@@ -323,26 +329,30 @@
     if (!run) return;
     $("#m-state").textContent = run.done
       ? "다 불러옴 (" + run.doneAt.toFixed(1) + "초)"
-      : "불러오는 중 · 늦게 오는 사진·광고 " + run.pending + "개 남음";
+      : "불러오는 중 (남은 " + run.pending + "개)";
     $("#m-cls").textContent = fmtCls(run.cls);
     $("#m-px").textContent = run.px + "px";
     $("#m-fold").textContent = S.mode === "reserve" ? (run.fold == null ? "-" : run.fold + "px") : "해당 없음";
+    $("#m-clsf").textContent = S.mode === "reserve" ? (run.foldTs == null ? "-" : fmtCls(run.clsFold)) : "해당 없음";
+    drawRuns();
   }
   function record(r) {
     if (r.recorded) return; r.recorded = true;
-    setTimeout(function () {   // 마지막 layout-shift 항목이 들어올 시간을 준다
-      runs.unshift(r);
+    runs.unshift(r); drawRuns();
+  }
+  function drawRuns() {
+    if (!runs.length) return;
+    (function () {
       var tb = $("#runs tbody"); tb.innerHTML = "";
       runs.slice(0, 6).forEach(function (x, i) {
         var tr = document.createElement("tr");
         [runs.length - i, x.mode === "reserve" ? "자리 잡기" : "기존", Math.round(x.scale * 100) + "%", x.net === "slow" ? "느림" : "아주 느림",
-          fmtCls(x.cls), x.px + "px", x.mode === "reserve" ? (x.fold || 0) + "px" : "-"].forEach(function (v) {
+          fmtCls(x.cls), x.px + "px", x.mode === "reserve" ? (x.fold || 0) + "px" : "-", x.mode === "reserve" ? fmtCls(x.clsFold) : "-"].forEach(function (v) {
           var td = document.createElement("td"); td.textContent = v; tr.appendChild(td);
         });
         tb.appendChild(tr);
       });
-      $("#runs").hidden = false;
-    }, 300);
+    })();
   }
 
   function start() {
@@ -350,7 +360,7 @@
     document.body.style.setProperty("--scale", S.scale);
     build();
     window.scrollTo(0, 0);
-    var plan = PLANS[S.net], myRun = { t0: performance.now(), cls: 0, px: 0, fold: null, pending: 4, done: false, mode: S.mode, scale: S.scale, net: S.net };
+    var plan = PLANS[S.net], myRun = { t0: performance.now(), cls: 0, clsFold: 0, foldTs: null, px: 0, fold: null, pending: 4, done: false, mode: S.mode, scale: S.scale, net: S.net };
     run = myRun;
     Object.keys(plan).forEach(function (id) {
       setTimeout(function () { settle(myRun, id, plan[id].ok); }, plan[id].t);
