@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>가짜 광고 (채워짐)</title>
+<style>html,body{margin:0;height:100%;background:#eef2ff}img{width:100%;height:100%;object-fit:cover;display:block}</style></head>
+<body>
+<!-- 실제 광고처럼 별도 문서(iframe) 안에서 그림을 내려받은 뒤 부모에게 '채워짐'을 알린다. 광고는 가짜. -->
+<img id="a" alt="가짜 광고 (데모)">
+<script>
+  var slot = new URLSearchParams(location.search).get("slot");
+  var img = document.getElementById("a");
+  img.onload = function () { parent.postMessage({ steady: 1, slot: slot, result: "filled" }, location.origin); };
+  img.onerror = function () { parent.postMessage({ steady: 1, slot: slot, result: "empty" }, location.origin); };
+  img.src = "../img/ad.jpg?r=" + Date.now();
+</script>
+</body></html>

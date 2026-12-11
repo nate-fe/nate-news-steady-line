@@ -93,9 +93,10 @@
       <label><input type="radio" name="scale" value="1.5" checked><span>크게 150%</span></label>
       <label><input type="radio" name="scale" value="2"><span>아주 크게 200%</span></label>
     </div></fieldset>
-    <fieldset><legend>회선 (모의 지연)</legend><div class="seg">
+    <fieldset><legend>회선</legend><div class="seg">
       <label><input type="radio" name="net" value="slow" checked><span>느림 · 광고 1곳 비고 사진 1장 실패</span></label>
       <label><input type="radio" name="net" value="veryslow"><span>아주 느림 · 사진 2장 실패</span></label>
+      <label><input type="radio" name="net" value="real"><span>실제 파일 · 지금 회선 (사진 137KB, 광고 iframe)</span></label>
     </div></fieldset>
     <button class="btn dark" id="reload" type="button">이 조건으로 기사 처음부터 다시 불러오기</button>
   </div>
@@ -108,6 +109,7 @@
     <dt>읽던 문단이 밀린 거리</dt><dd id="m-px">-</dd>
     <dt>빈자리 접을 때 읽던 문단 이동</dt><dd id="m-fold">-</dd>
     <dt>빈자리 접을 때 CLS</dt><dd id="m-clsf">-</dd>
+    <dt>50ms 넘는 긴 작업</dt><dd id="m-lt">-</dd>
   </dl>
   <small>CLS는 크롬·엣지에서만 잽니다(사파리·파이어폭스는 '지원 안 됨'). 빈자리는 다 불러온 뒤 0.4초 쉬고 접으므로 두 CLS를 나눠 잽니다. 접을 때는 읽던 문단 아래쪽이 빈자리만큼 올라오므로 CLS가 0이 아닐 수 있습니다. '읽던 문단'은 화면 위쪽 1/4 높이에 걸친 문단이며, 그 문단의 화면상 위치가 몇 px 움직였는지 합산합니다.</small>
   <div class="runsbox"><table class="runs" id="runs"><thead><tr><th>#</th><th>방식</th><th>글씨</th><th>회선</th><th>CLS 로딩</th><th>밀림</th><th>접기 이동</th><th>CLS 접기</th></tr></thead><tbody><tr><td colspan="8">다 불러오면 여기에 한 줄씩 쌓입니다 (최근 6번).</td></tr></tbody></table></div>
@@ -189,6 +191,14 @@
     }).observe({ type: "layout-shift", buffered: true });
   }
 
+  var ltSupported = false;
+  try { ltSupported = PerformanceObserver.supportedEntryTypes.indexOf("longtask") >= 0; } catch (e) {}
+  if (ltSupported) {
+    new PerformanceObserver(function (list) {
+      list.getEntries().forEach(function (en) { if (run && en.startTime >= run.t0) { run.lt++; run.ltMs += en.duration; } });
+    }).observe({ type: "longtask", buffered: true });
+  }
+
   function fakeImg(hue, label) {
     var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='hsl(" + hue + ",55%,72%)'/><stop offset='1' stop-color='hsl(" + hue + ",40%,40%)'/></linearGradient></defs><rect width='400' height='300' fill='url(#g)'/><circle cx='320' cy='70' r='34' fill='rgba(255,255,255,.55)'/><path d='M0 230 L90 150 L170 215 L260 120 L400 240 L400 300 L0 300Z' fill='rgba(0,0,0,.28)'/><text x='20' y='40' font-size='22' fill='#fff' font-family='sans-serif'>" + label + "</text></svg>";
     return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
@@ -231,13 +241,14 @@
     return Math.abs(Math.round(d));
   }
 
-  function settle(myRun, id, ok) {
+  function settle(myRun, id, ok, apply) {
     if (run !== myRun) return;
     var el = document.getElementById("s-" + id), d = SLOTS[id];
     var moved = holding(function () {
       var box = el.querySelector(".box");
       if (ok) {
-        box.innerHTML = d.kind === "img"
+        if (apply) apply(box);
+        else box.innerHTML = d.kind === "img"
           ? "<img alt='" + d.cap + "' src='" + fakeImg(d.hue, "가짜 사진") + "'>"
           : "<div class='adfill'>가짜 광고 300×250</div>";
         if (S.mode === "none") { box.classList.add("r"); el.classList.add("on"); }
@@ -342,6 +353,7 @@
     $("#m-cls").textContent = fmtCls(run.cls);
     $("#m-px").textContent = run.px + "px";
     $("#m-fold").textContent = S.mode === "reserve" ? (run.fold == null ? "-" : run.fold + "px") : "해당 없음";
+    $("#m-lt").textContent = ltSupported ? run.lt + "번 (" + Math.round(run.ltMs) + "ms)" : "지원 안 됨";
     $("#m-clsf").textContent = S.mode === "reserve" ? (run.foldTs == null ? "-" : fmtCls(run.clsFold)) : "해당 없음";
     drawRuns();
   }
@@ -355,7 +367,7 @@
       var tb = $("#runs tbody"); tb.innerHTML = "";
       runs.slice(0, 6).forEach(function (x, i) {
         var tr = document.createElement("tr");
-        [runs.length - i, x.mode === "reserve" ? "자리 잡기" : "기존", Math.round(x.scale * 100) + "%", x.net === "slow" ? "느림" : "아주 느림",
+        [runs.length - i, x.mode === "reserve" ? "자리 잡기" : "기존", Math.round(x.scale * 100) + "%", ({ slow: "느림", veryslow: "아주 느림", real: "실제" })[x.net],
           fmtCls(x.cls), x.px + "px", x.mode === "reserve" ? (x.fold || 0) + "px" : "-", x.mode === "reserve" ? fmtCls(x.clsFold) : "-"].forEach(function (v) {
           var td = document.createElement("td"); td.textContent = v; tr.appendChild(td);
         });
@@ -369,13 +381,70 @@
     document.body.style.setProperty("--scale", S.scale);
     build();
     window.scrollTo(0, 0);
-    var plan = PLANS[S.net], myRun = { t0: performance.now(), cls: 0, clsFold: 0, foldTs: null, px: 0, fold: null, pending: 4, done: false, mode: S.mode, scale: S.scale, net: S.net };
+    var myRun = { t0: performance.now(), cls: 0, clsFold: 0, foldTs: null, px: 0, fold: null, pending: 4, done: false, mode: S.mode, scale: S.scale, net: S.net, lt: 0, ltMs: 0, key: String(Date.now()) };
     run = myRun;
-    Object.keys(plan).forEach(function (id) {
-      setTimeout(function () { settle(myRun, id, plan[id].ok); }, plan[id].t);
-    });
+    if (S.net === "real") startReal(myRun);
+    else {
+      var plan = PLANS[S.net];
+      Object.keys(plan).forEach(function (id) {
+        setTimeout(function () { settle(myRun, id, plan[id].ok); }, plan[id].t);
+      });
+    }
     paint();
   }
+
+  // 실제 파일 모드: 사진은 진짜로 내려받고(캐시 안 씀), 광고는 실제 광고처럼 iframe 문서가 스스로 채움/빔을 알린다.
+  // 두 번째 사진은 일부러 없는 파일(404)을 가리켜 실패를 만든다.
+  var REAL = { img1: "img/photo1.jpg", img2: "img/photo2-없는-파일.jpg", ad1: "ads/nofill.html", ad2: "ads/fill.html" };
+  var adWait = {};
+  function startReal(myRun) {
+    ["img1", "img2"].forEach(function (id) {
+      var im = new Image(), done = false;
+      im.alt = SLOTS[id].cap;
+      var fin = function (ok) { if (done) return; done = true; settle(myRun, id, ok, ok ? function (box) { box.innerHTML = ""; box.appendChild(im); } : null); };
+      im.onload = function () { fin(true); };
+      im.onerror = function () { fin(false); };
+      setTimeout(function () { fin(false); }, 20000);
+      im.src = REAL[id] + "?r=" + myRun.key;
+    });
+    adWait = {};
+    ["ad1", "ad2"].forEach(function (id) {
+      var box = document.querySelector("#s-" + id + " .box");
+      var f = document.createElement("iframe");
+      f.title = "광고"; f.width = "300"; f.height = "250"; f.setAttribute("scrolling", "no");
+      f.style.cssText = "border:0;width:100%;height:250px;visibility:hidden";
+      f.src = REAL[id] + "?slot=" + id + "&r=" + myRun.key;
+      box.appendChild(f);
+      adWait[id] = { run: myRun, frame: f };
+      setTimeout(function () { adResult(id, "empty"); }, 15000);
+    });
+  }
+  function adResult(id, result) {
+    var w = adWait[id]; if (!w) return; delete adWait[id];
+    var f = w.frame;
+    if (result === "filled") {
+      settle(w.run, id, true, function (box) { var ph = box.querySelector(".ph"); if (ph) ph.remove(); f.style.visibility = "visible"; });
+    } else {
+      if (f.parentNode) f.parentNode.removeChild(f);
+      settle(w.run, id, false);
+    }
+  }
+  window.addEventListener("message", function (e) {
+    if (e.origin !== location.origin || !e.data || e.data.steady !== 1) return;
+    if (adWait[e.data.slot]) adResult(e.data.slot, e.data.result === "filled" ? "filled" : "empty");
+  });
+
+  // 주소로 조건을 정할 수 있다: ?mode=reserve|none&scale=1|1.5|2&net=slow|veryslow|real&panel=0
+  (function () {
+    var q = new URLSearchParams(location.search);
+    ["mode", "scale", "net"].forEach(function (k) {
+      var v = q.get(k), el = v && document.querySelector("input[name=" + k + "][value='" + v + "']");
+      if (el) { el.checked = true; S[k] = k === "scale" ? parseFloat(v) : v; }
+    });
+    if (q.get("panel") === "0") $("#panel").open = false;
+  })();
+  // 자동 검증(verify/run.mjs)이 읽는 창구
+  window.__steady = { get run() { return run; }, undo: function () { unfold(); }, refold: function () { fold(run, false); }, anchor: function () { var a = anchor(); return a.top; } };
 
   document.addEventListener("change", function (e) {
     var t = e.target;

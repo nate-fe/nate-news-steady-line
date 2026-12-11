@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>가짜 광고 (빔)</title></head>
+<body>
+<!-- 광고 서버에 물어봤지만 내보낼 광고가 없는 경우(no-fill)를 흉내 낸다. 결정 파일을 실제로 내려받은 뒤 '빔'을 알린다. -->
+<script>
+  var slot = new URLSearchParams(location.search).get("slot");
+  fetch("decision.json?r=" + Date.now()).then(function (r) { return r.json(); })
+    .then(function (d) { parent.postMessage({ steady: 1, slot: slot, result: d.fill ? "filled" : "empty" }, location.origin); })
+    .catch(function () { parent.postMessage({ steady: 1, slot: slot, result: "empty" }, location.origin); });
+</script>
+</body></html>
